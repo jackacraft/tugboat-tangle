@@ -1,0 +1,515 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tugboat Tangle</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="description" content="Slide the boats aside and steer the little tug out to sea. A free sliding-block puzzle with 50 levels.">
+<meta name="theme-color" content="#0b2545">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Tugboat Tangle">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%231d9bd1'/%3E%3Cpath d='M18 30H56Q86 32 88 50Q86 68 56 70H18Q12 70 12 64V36Q12 30 18 30Z' fill='%23f4a11a' stroke='%23b36b00' stroke-width='3'/%3E%3Crect x='30' y='38' width='28' height='24' rx='5' fill='%23fff'/%3E%3Ccircle cx='42' cy='50' r='7' fill='%23e63946'/%3E%3C/svg%3E">
+<style>
+:root{
+  --pad:12px;
+  --size:min(94vw,540px,calc(100vh - 250px));
+  --cell:calc((var(--size) - 2 * var(--pad)) / 6);
+  --navy:#0b2545; --sea1:#58cdf2; --sea2:#1d9bd1; --wood:#b98a5e; --wood2:#a17449;
+  --accent:#ffd25e;
+}
+@supports (height:100dvh){ :root{ --size:min(94vw,540px,calc(100dvh - 250px)); } }
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none}
+body{
+  background:linear-gradient(#0b2545,#134074 70%,#1b5a92);
+  color:#fff;font-family:ui-rounded,"SF Pro Rounded","Nunito","Segoe UI",system-ui,sans-serif;
+  -webkit-user-select:none;user-select:none;touch-action:manipulation;
+}
+button{font:inherit;color:inherit;border:0;cursor:pointer;touch-action:manipulation}
+#app{
+  height:100%;display:grid;grid-template-rows:auto 1fr auto;grid-template-areas:"top" "board" "bottom";
+  justify-items:center;align-items:center;gap:8px;
+  padding:calc(8px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left));
+}
+.top{grid-area:top;width:min(100%,540px)}
+.bottom{grid-area:bottom;width:min(100%,540px)}
+header{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.round{width:44px;height:44px;border-radius:50%;background:rgba(255,255,255,.12);display:grid;place-items:center;flex:none}
+.round:active,.ctl:active{transform:scale(.94)}
+.round:disabled{opacity:.3}
+.round svg,.ctl svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+.title{text-align:center;min-width:0}
+h1{margin:0;font-size:clamp(20px,6vw,28px);letter-spacing:.3px;line-height:1.1}
+h1 span{color:var(--accent)}
+#sub{font-size:14px;opacity:.8;margin-top:2px}
+.stats{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px}
+.pill{background:rgba(255,255,255,.12);border-radius:999px;padding:6px 14px;font-size:15px;white-space:nowrap}
+.pill b{font-size:17px}
+.stars{letter-spacing:2px;font-size:18px;color:rgba(255,255,255,.25)}
+.stars i{font-style:normal}
+.stars .on{color:var(--accent)}
+
+#board{
+  grid-area:board;position:relative;width:var(--size);height:var(--size);padding:var(--pad);border-radius:18px;
+  background:repeating-linear-gradient(90deg,var(--wood) 0 22px,var(--wood2) 22px 24px);
+  box-shadow:0 10px 24px rgba(0,0,0,.35), inset 0 0 0 2px rgba(0,0,0,.18);
+  touch-action:none;
+}
+#sea{
+  position:relative;width:100%;height:100%;border-radius:8px;
+  background:
+    linear-gradient(rgba(255,255,255,.13) 1px,transparent 1px) 0 0/var(--cell) var(--cell),
+    linear-gradient(90deg,rgba(255,255,255,.13) 1px,transparent 1px) 0 0/var(--cell) var(--cell),
+    radial-gradient(120% 90% at 20% 10%,var(--sea1),var(--sea2));
+  box-shadow:inset 0 2px 8px rgba(0,0,40,.35);
+}
+#lane{position:absolute;left:0;top:calc(var(--cell) * 2);width:100%;height:var(--cell);background:rgba(255,255,255,.1);pointer-events:none}
+#gate{
+  position:absolute;left:calc(100% - var(--pad) - 1px);top:calc(var(--pad) + var(--cell) * 2);
+  width:calc(var(--pad) + 14px);height:var(--cell);background:var(--sea2);border-radius:0 10px 10px 0;
+  display:grid;place-items:center;pointer-events:none;box-shadow:inset 0 2px 6px rgba(0,0,40,.3)
+}
+#gate svg{width:70%;height:50%;fill:none;stroke:#fff;stroke-width:3;stroke-linecap:round;stroke-linejoin:round;animation:nudge 1.2s ease-in-out infinite}
+@keyframes nudge{50%{transform:translateX(3px);opacity:.6}}
+.piece,.rock,.ghost{
+  position:absolute;left:0;top:0;
+  transform:translate(calc(var(--cell) * var(--x)),calc(var(--cell) * var(--y)));
+}
+.piece{transition:transform .13s ease-out;touch-action:none;cursor:grab;filter:drop-shadow(0 2px 2px rgba(0,0,30,.35));animation:fadein .25s both}
+.piece.drag{transition:none;cursor:grabbing;z-index:5;filter:drop-shadow(0 5px 5px rgba(0,0,30,.4))}
+.piece.sail{transition:transform .8s ease-in,opacity .8s ease-in;opacity:0;z-index:6}
+.piece.hint{z-index:4;animation:pulse .8s ease-in-out infinite}
+.piece svg,.rock svg{display:block;width:100%;height:100%;pointer-events:none}
+.rock{pointer-events:none;animation:fadein .25s both}
+.ghost{border:3px dashed #fff;border-radius:14px;background:rgba(255,255,255,.22);pointer-events:none;z-index:3}
+@keyframes fadein{from{opacity:0}}
+@keyframes pulse{50%{filter:drop-shadow(0 0 10px #fff) brightness(1.15)}}
+
+#tip{min-height:22px;text-align:center;font-size:15px;opacity:.92;margin-bottom:8px}
+footer{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.ctl{
+  background:rgba(255,255,255,.14);border-radius:16px;min-height:58px;padding:6px 2px;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:13px;font-weight:600
+}
+.ctl.main{background:var(--accent);color:#3a2a00}
+.ctl:disabled{opacity:.35}
+
+.overlay{
+  position:fixed;inset:0;background:rgba(5,18,40,.72);display:none;align-items:center;justify-content:center;z-index:20;
+  padding:calc(16px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom));
+}
+.overlay.show{display:flex;animation:fadein .2s}
+.card{background:#f7fbff;color:#12294a;border-radius:22px;width:min(100%,440px);max-height:100%;display:flex;flex-direction:column;box-shadow:0 18px 40px rgba(0,0,0,.45);overflow:hidden}
+.card h2{margin:0;font-size:24px}
+.cardhead{display:flex;align-items:center;justify-content:space-between;padding:16px 18px 10px}
+.cardhead .round{background:#dfeaf6;color:#12294a}
+.scroll{overflow-y:auto;padding:0 18px 18px;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+.tier{margin:14px 0 8px;font-size:14px;font-weight:700;text-transform:uppercase;letter-spacing:1px;color:#4a6a92;display:flex;justify-content:space-between}
+.grid{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+.lv{aspect-ratio:1;border-radius:14px;background:#dfeaf6;color:#12294a;font-weight:700;font-size:18px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:0}
+.lv small{font-size:10px;letter-spacing:1px;color:#b5c4d6}
+.lv small .on{color:#e89b00}
+.lv.done{background:#cdeedd}
+.lv.cur{outline:3px solid #1d9bd1}
+.row{display:flex;align-items:center;justify-content:space-between;padding:12px 18px;border-top:1px solid #dfeaf6;font-weight:600}
+.switch{width:54px;height:32px;border-radius:999px;background:#b5c4d6;position:relative;transition:background .15s}
+.switch::after{content:"";position:absolute;left:3px;top:3px;width:26px;height:26px;border-radius:50%;background:#fff;transition:transform .15s}
+.switch.on{background:#1d9bd1}.switch.on::after{transform:translateX(22px)}
+.win{text-align:center;padding:26px 20px 20px}
+.win .big{font-size:52px;letter-spacing:6px;color:#d5dfea;margin:8px 0 6px}
+.win .big i{font-style:normal;display:inline-block}
+.win .big .on{color:#f0a500;animation:pop .45s both}
+.win .big .on:nth-child(2){animation-delay:.15s}.win .big .on:nth-child(3){animation-delay:.3s}
+@keyframes pop{from{transform:scale(0) rotate(-40deg)}70%{transform:scale(1.3)}}
+.win p{margin:4px 0 18px;font-size:16px;color:#4a6a92}
+.btn{display:block;width:100%;border-radius:16px;padding:15px;font-size:18px;font-weight:700;background:#dfeaf6;color:#12294a;margin-top:10px}
+.btn.primary{background:#1d9bd1;color:#fff}
+.btn:active{transform:scale(.97)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+
+@media (orientation:landscape) and (max-height:560px){
+  :root{--size:min(calc(100vh - 24px),56vw)}
+  @supports (height:100dvh){ :root{--size:min(calc(100dvh - 24px),56vw)} }
+  #app{grid-template-rows:auto 1fr;grid-template-columns:auto minmax(200px,340px);grid-template-areas:"board top" "board bottom";column-gap:18px;justify-content:center}
+  .bottom{align-self:end}
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="top">
+    <header>
+      <button class="round" id="prev" aria-label="Previous level"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <div class="title"><h1>Tugboat <span>Tangle</span></h1><div id="sub"></div></div>
+      <button class="round" id="next" aria-label="Next level"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+    </header>
+    <div class="stats">
+      <div class="pill">Moves <b id="moves">0</b></div>
+      <div class="stars" id="stars" aria-label="Stars earned"></div>
+      <div class="pill">Goal <b id="par">0</b></div>
+    </div>
+  </div>
+
+  <div id="board">
+    <div id="gate"><svg viewBox="0 0 24 24"><path d="M5 5l7 7-7 7M13 5l7 7-7 7"/></svg></div>
+    <div id="sea"><div id="lane"></div></div>
+  </div>
+
+  <div class="bottom">
+    <div id="tip"></div>
+    <footer>
+      <button class="ctl" id="undo"><svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 010 12h-3"/></svg>Undo</button>
+      <button class="ctl" id="restart"><svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 103-6.7"/><path d="M3 4v5h5"/></svg>Restart</button>
+      <button class="ctl main" id="hint"><svg viewBox="0 0 24 24"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 00-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.500A6 6 0 0012 3z"/></svg>Hint</button>
+      <button class="ctl" id="levels"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="6" height="6" rx="1.5"/><rect x="14" y="4" width="6" height="6" rx="1.5"/><rect x="4" y="14" width="6" height="6" rx="1.5"/><rect x="14" y="14" width="6" height="6" rx="1.5"/></svg>Levels</button>
+    </footer>
+  </div>
+</div>
+
+<div class="overlay" id="ovLevels">
+  <div class="card">
+    <div class="cardhead"><h2>Levels</h2><button class="round" id="closeLevels" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <div class="scroll" id="levelList"></div>
+    <div class="row">Sound <button class="switch" id="sound" aria-label="Sound"></button></div>
+  </div>
+</div>
+
+<div class="overlay" id="ovWin">
+  <div class="card win">
+    <h2 id="winTitle">Out to sea!</h2>
+    <div class="big" id="winStars"></div>
+    <p id="winText"></p>
+    <button class="btn primary" id="winNext">Next level</button>
+    <div class="two"><button class="btn" id="winReplay">Replay</button><button class="btn" id="winLevels">Levels</button></div>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  // Each level: [pieces, fewest moves]. Piece = type + row + col.
+  // H/I = 2- or 3-long boat lying across, V/W = 2- or 3-long boat lying up-down, X = rock. First piece is the tug.
+  var LEVELS = [["H23V15I32",2],["H22W14I11",2],["H21H42W13I01",3],["H20V25H00W02",3],["H21V14H11H44I02",3],["H20H33H03V25V13",4],["H21V13H32V14V30I03",4],["H21H11H43I03V14V13X15",4],["H20V22V43H03V23H12X35",5],["H20W03H41H43V12H32",5],["H22H11W25W33W00H54X40",6],["H20V32V35V30W03V15V12H33X44",6],["H20V25I32H52H11W03H54I00V14",6],["H20V14H01H03V13V00V32V31H33",6],["H21V14H42W05H03I33H44H54X12",7],["H22H14V03H32H44W10V24V43",7],["H20V43V35V01H03H41H33V02V22X40",7],["H21H54H52V33H34W05V14I11",8],["H21W14V42W10V13I43H50X53",9],["H21H14V01V10V02I03V44H51V24X40",9],["H20I31H10V04V42V12H43I00",10],["H20V12H50H13V23H01V30H31V24H44H42X55",10],["H21W00V33I02H14V24V13V41H44H53V30X31X05",10],["H21W14V00V41V13I42I02H53V15V20",11],["H22V00H02W21H13H51V43V30H44H11W15",11],["H20V35V31V14I42V30H32V15H01V12V00X03",11],["H20I51V01W30H14V35H41H12V22V33H04",12],["H20H53V33W02W30H04V25H31V01I13V45X00",12],["H21V41I43V25V10V05V42H31V30H01W04",14],["H23I12V10V11H04W15V43H33H30V22H44",15],["H23H54V34W05I30V41V12H10I00H52",16],["H20W02V00V44H34V15I41H32I50V45V01V30",16],["H20V44H33V40H14V45H01V12V32V31V25V03H52X00X10",16],["H22V15H44W14H50W20V42V21H32V00H53",17],["H20H54W25V24H43H10V12H50V42H30H32I02V05X01",17],["H22I31V41V42W10I53V03V24W25H14H04H43X50",18],["H20H42V22V25V04I10H02I53H44V40V05",19],["H20V04H53I30V41V03W35V12H01V00V33X05",20],["H20H42V03H31V23V00W25V12V34H01V30V41H53X50X14",21],["H20W15H00V30V22V04H33H02I10H51V43H54H41",23],["H22V24V21V42V15H53V04I10V20H43H00X51",24],["H22W15V03H50I43W20W14H04H01V11V42H31X53X10",24],["H22H43W00V40H04I51W25H30V32H54V24V03V11",25],["H22I11W04V21V00H52V20V45H50H01H34V33X42",26],["H22V24V42H32V21V45H53H40H14V25V03H01H50V20",27],["H20V14W30H33V25H03V31V22V43I10H51V05H44",28],["H20H52H50W02V31H32V30W35V24I03V13I42H14",29],["H21V23I43H31H53V04V42H02V01H50V00V05W20V25",31],["H21V45H43H34H12W04I52V10V32V01H02V23V40",36],["H20V24H53V13H11V25H30V33H44V05H51V32I02V00",41]];
+  var TIERS = ['Shallows', 'Bay', 'Channel', 'Open Water', 'Storm'];
+  var N = 6, KEY = 'tugboat-tangle-v1';
+  var $ = function (id) { return document.getElementById(id); };
+  var sea = $('sea');
+
+  var save = { stars: {}, best: {}, last: 0, sound: true };
+  try {
+    var s = JSON.parse(localStorage.getItem(KEY));
+    if (s && typeof s === 'object') { for (var k in s) save[k] = s[k]; }
+  } catch (e) {}
+  function persist() { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch (e) {} }
+
+  var L = 0, pieces = [], rocks = [], moves = 0, history = [], won = false, drag = null, ghost = null;
+
+  /* ---------- art ---------- */
+  var COLORS = ['#ef476f', '#06d6a0', '#8338ec', '#3a86ff', '#f15bb5', '#2a9d8f', '#d1495b', '#6a994e', '#577590', '#9b5de5'];
+  function hull(W, m) {
+    return 'M' + (m + 8) + ' ' + (m + 6) + 'H' + (W - 62) + 'Q' + (W - m - 2) + ' ' + (m + 10) + ' ' + (W - m) + ' 50Q' + (W - m - 2) + ' ' + (90 - m) + ' ' + (W - 62) + ' ' + (94 - m) +
+      'H' + (m + 8) + 'Q' + m + ' ' + (94 - m) + ' ' + m + ' ' + (86 - m) + 'V' + (m + 14) + 'Q' + m + ' ' + (m + 6) + ' ' + (m + 8) + ' ' + (m + 6) + 'Z';
+  }
+  var DARK = 'stroke="rgba(0,0,30,.35)" stroke-width="3"';
+  function tugArt() {
+    var t = '';
+    [[40, 15], [80, 15], [120, 16], [40, 85], [80, 85], [120, 84]].forEach(function (p) { t += '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="6" fill="#2b2d42"/>'; });
+    return t + '<path d="' + hull(200, 10) + '" fill="#f4a11a" stroke="#b36b00" stroke-width="3"/>' +
+      '<path d="' + hull(200, 20) + '" fill="#ffd25e"/>' +
+      '<rect x="52" y="29" width="70" height="42" rx="9" fill="#fff" stroke="#c7ccd6" stroke-width="2"/>' +
+      '<rect x="100" y="35" width="16" height="30" rx="5" fill="#4cb5e8"/>' +
+      '<circle cx="76" cy="50" r="13" fill="#e63946" stroke="#9d1c27" stroke-width="3"/><circle cx="76" cy="50" r="6" fill="#2b2d42"/>' +
+      '<circle cx="166" cy="50" r="7" fill="#2b2d42"/>';
+  }
+  function boat2(kind, c) {
+    if (kind === 0) { // speedboat
+      return '<rect x="6" y="38" width="14" height="24" rx="4" fill="#2b2d42"/><path d="' + hull(200, 10) + '" fill="' + c + '" ' + DARK + '/>' +
+        '<path d="' + hull(200, 21) + '" fill="#fff" opacity=".88"/><rect x="52" y="34" width="24" height="32" rx="6" fill="' + c + '"/>' +
+        '<path d="M118 30Q140 50 118 70" fill="none" stroke="#4cb5e8" stroke-width="8" stroke-linecap="round"/>';
+    }
+    if (kind === 1) { // rowboat
+      return '<path d="' + hull(200, 10) + '" fill="' + c + '" ' + DARK + '/><path d="' + hull(200, 21) + '" fill="#8a5a33"/>' +
+        '<rect x="54" y="27" width="14" height="46" rx="3" fill="#e0b27a"/><rect x="104" y="27" width="14" height="46" rx="3" fill="#e0b27a"/>';
+    }
+    // sailboat
+    return '<path d="' + hull(200, 10) + '" fill="#fff" stroke="#9fb2c6" stroke-width="3"/><path d="' + hull(200, 21) + '" fill="' + c + '"/>' +
+      '<path d="M104 50Q70 30 34 56" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round"/>' +
+      '<circle cx="104" cy="50" r="8" fill="#6d4c33"/>';
+  }
+  function boat3(kind, c, c2) {
+    if (kind === 0) { // cargo barge
+      var t = '<rect x="10" y="15" width="280" height="70" rx="12" fill="#56697a" ' + DARK + '/>';
+      [28, 106, 184].forEach(function (x, i) {
+        t += '<rect x="' + x + '" y="26" width="70" height="48" rx="4" fill="' + (i === 1 ? c2 : c) + '"/>' +
+          '<path d="M' + (x + 18) + ' 26v48M' + (x + 35) + ' 26v48M' + (x + 52) + ' 26v48" stroke="rgba(0,0,0,.18)" stroke-width="3"/>';
+      });
+      return t + '<rect x="263" y="32" width="17" height="36" rx="4" fill="#eef2f6"/>';
+    }
+    if (kind === 1) { // ferry
+      var f = '<rect x="10" y="15" width="280" height="70" rx="35" fill="#fff" stroke="#9fb2c6" stroke-width="3"/>' +
+        '<rect x="42" y="28" width="216" height="44" rx="22" fill="' + c + '"/>';
+      [66, 100, 183, 217].forEach(function (x) { f += '<rect x="' + x + '" y="40" width="18" height="20" rx="5" fill="#dff3ff"/>'; });
+      return f + '<circle cx="150" cy="50" r="12" fill="#2b2d42"/><circle cx="150" cy="50" r="5" fill="#8d99ae"/>';
+    }
+    // trawler
+    return '<path d="' + hull(300, 10) + '" fill="' + c + '" ' + DARK + '/><path d="' + hull(300, 21) + '" fill="#f1e3c6"/>' +
+      '<rect x="40" y="30" width="62" height="40" rx="8" fill="#fff" stroke="#c7ccd6" stroke-width="2"/><rect x="82" y="36" width="14" height="28" rx="4" fill="#4cb5e8"/>' +
+      '<rect x="124" y="33" width="28" height="34" rx="4" fill="#c98b4a"/><rect x="160" y="33" width="28" height="34" rx="4" fill="#b5763a"/>' +
+      '<circle cx="222" cy="50" r="14" fill="none" stroke="#2b2d42" stroke-width="4" stroke-dasharray="5 5"/>';
+  }
+  function art(p, i) {
+    var W = p.len * 100, inner;
+    if (i === 0) inner = tugArt();
+    else {
+      var c = COLORS[(i * 3 + L) % COLORS.length], c2 = COLORS[(i * 3 + L + 4) % COLORS.length], kind = (i + L) % 3;
+      inner = p.len === 2 ? boat2(kind, c) : boat3(kind, c, c2);
+    }
+    var flip = i > 0 && (i + L) % 2 === 1, tf, vb;
+    if (p.h) { vb = '0 0 ' + W + ' 100'; tf = flip ? 'translate(' + W + ',0) scale(-1,1)' : ''; }
+    else { vb = '0 0 100 ' + W; tf = flip ? 'rotate(-90) translate(' + (-W) + ',0)' : 'rotate(90) translate(0,-100)'; }
+    return '<svg viewBox="' + vb + '" preserveAspectRatio="none"><g transform="' + tf + '">' + inner + '</g></svg>';
+  }
+  var ROCK = '<svg viewBox="0 0 100 100"><circle cx="50" cy="52" r="41" fill="rgba(255,255,255,.3)"/>' +
+    '<path d="M22 56Q18 34 38 26Q56 14 72 30Q88 44 78 64Q68 84 46 80Q26 78 22 56Z" fill="#7d8597" stroke="#555d6e" stroke-width="3"/>' +
+    '<path d="M36 40Q48 28 62 36Q50 38 44 48Z" fill="#aeb6c6"/><path d="M52 62Q62 60 68 52Q68 66 56 70Z" fill="#6b7384"/></svg>';
+
+  /* ---------- sound ---------- */
+  var ac = null;
+  function audio() {
+    if (!save.sound) return null;
+    try {
+      if (!ac) { var AC = window.AudioContext || window.webkitAudioContext; if (AC) ac = new AC(); }
+      if (ac && ac.state === 'suspended') ac.resume();
+    } catch (e) {}
+    return ac;
+  }
+  function tone(f, dur, type, vol, delay, f2) {
+    var a = audio(); if (!a) return;
+    try {
+      var t = a.currentTime + (delay || 0), o = a.createOscillator(), g = a.createGain();
+      o.type = type || 'sine'; o.frequency.setValueAtTime(f, t);
+      if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + dur);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(g); g.connect(a.destination); o.start(t); o.stop(t + dur + 0.02);
+    } catch (e) {}
+  }
+  var sfx = {
+    slide: function () { tone(330, 0.09, 'triangle', 0.12, 0, 190); },
+    undo: function () { tone(200, 0.09, 'triangle', 0.1, 0, 300); },
+    tap: function () { tone(520, 0.05, 'sine', 0.06); },
+    win: function () {
+      tone(147, 0.5, 'sawtooth', 0.07); tone(185, 0.5, 'sawtooth', 0.05); // horn
+      [392, 494, 587, 784].forEach(function (f, i) { tone(f, 0.22, 'triangle', 0.12, 0.45 + i * 0.11); });
+    }
+  };
+  function buzz(ms) { try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) {} }
+
+  /* ---------- board ---------- */
+  function parse(code) {
+    var ps = [], rk = [];
+    for (var i = 0; i < code.length; i += 3) {
+      var t = code[i], r = +code[i + 1], c = +code[i + 2];
+      if (t === 'X') rk.push({ r: r, c: c });
+      else ps.push({ h: t === 'H' || t === 'I', len: t === 'H' || t === 'V' ? 2 : 3, r: r, c: c });
+    }
+    return { ps: ps, rocks: rk };
+  }
+  function place(el, r, c) { el.style.setProperty('--x', c); el.style.setProperty('--y', r); }
+  function size(el, w, h) { el.style.width = 'calc(var(--cell) * ' + w + ')'; el.style.height = 'calc(var(--cell) * ' + h + ')'; }
+  function occupancy(skip) {
+    var g = new Uint8Array(N * N);
+    rocks.forEach(function (k) { g[k.r * N + k.c] = 1; });
+    pieces.forEach(function (p) {
+      if (p === skip) return;
+      for (var k = 0; k < p.len; k++) g[p.h ? p.r * N + p.c + k : (p.r + k) * N + p.c] = 1;
+    });
+    return g;
+  }
+  function starsFor(m, par) { return m <= par ? 3 : m <= par + Math.max(2, Math.ceil(par * 0.5)) ? 2 : 1; }
+  function starHTML(n) { var t = ''; for (var i = 0; i < 3; i++) t += '<i' + (i < n ? ' class="on"' : '') + '>★</i>'; return t; }
+
+  function load(i) {
+    L = Math.max(0, Math.min(LEVELS.length - 1, i | 0));
+    save.last = L; persist();
+    var d = parse(LEVELS[L][0]);
+    moves = 0; history = []; won = false; drag = null; ghost = null;
+    Array.prototype.slice.call(sea.querySelectorAll('.piece,.rock,.ghost')).forEach(function (e) { e.remove(); });
+    rocks = d.rocks;
+    rocks.forEach(function (k) {
+      var el = document.createElement('div'); el.className = 'rock'; el.innerHTML = ROCK; size(el, 1, 1); place(el, k.r, k.c); sea.appendChild(el);
+    });
+    pieces = d.ps;
+    pieces.forEach(function (p, idx) {
+      var el = document.createElement('div');
+      el.className = 'piece' + (idx === 0 ? ' tug' : '');
+      size(el, p.h ? p.len : 1, p.h ? 1 : p.len);
+      el.innerHTML = art(p, idx); p.el = el; p.idx = idx; place(el, p.r, p.c);
+      el.addEventListener('pointerdown', function (e) { down(e, p); });
+      el.addEventListener('pointermove', move);
+      el.addEventListener('pointerup', up);
+      el.addEventListener('pointercancel', up);
+      sea.appendChild(el);
+    });
+    $('tip').textContent = L === 0 ? 'Drag boats out of the way, then slide the tug out to sea.' : '';
+    hud();
+  }
+  function hud() {
+    $('sub').textContent = 'Level ' + (L + 1) + ' of ' + LEVELS.length + ' · ' + TIERS[Math.floor(L / 10)];
+    $('moves').textContent = moves;
+    $('par').textContent = LEVELS[L][1];
+    $('stars').innerHTML = starHTML(save.stars[L] || 0);
+    $('undo').disabled = !history.length || won;
+    $('hint').disabled = won;
+    $('prev').disabled = L === 0;
+    $('next').disabled = L === LEVELS.length - 1;
+  }
+
+  /* ---------- dragging ---------- */
+  function clearHint() {
+    if (ghost) { ghost.remove(); ghost = null; }
+    pieces.forEach(function (p) { p.el.classList.remove('hint'); });
+  }
+  function down(e, p) {
+    if (won || drag) return;
+    e.preventDefault(); audio(); clearHint();
+    if ($('tip').textContent && L !== 0) $('tip').textContent = '';
+    var g = occupancy(p), v = p.h ? p.c : p.r, lo = v, hi = v;
+    function blocked(x) { return g[p.h ? p.r * N + x : x * N + p.c]; }
+    while (lo > 0 && !blocked(lo - 1)) lo--;
+    while (hi + p.len < N && !blocked(hi + p.len)) hi++;
+    drag = { p: p, id: e.pointerId, at: p.h ? e.clientX : e.clientY, lo: lo, hi: hi, from: v, cur: v, cell: sea.getBoundingClientRect().width / N };
+    try { p.el.setPointerCapture(e.pointerId); } catch (err) {}
+    p.el.classList.add('drag');
+  }
+  function move(e) {
+    if (!drag || e.pointerId !== drag.id) return;
+    var p = drag.p, d = ((p.h ? e.clientX : e.clientY) - drag.at) / drag.cell;
+    drag.cur = Math.max(drag.lo, Math.min(drag.hi, drag.from + d));
+    if (p.h) place(p.el, p.r, drag.cur); else place(p.el, drag.cur, p.c);
+  }
+  function up(e) {
+    if (!drag || e.pointerId !== drag.id) return;
+    var p = drag.p, to = Math.round(drag.cur), from = drag.from;
+    drag = null;
+    p.el.classList.remove('drag');
+    setPos(p, to);
+    if (to !== from) {
+      moves++; history.push([p.idx, from]); sfx.slide(); buzz(8);
+      if (pieces[0].c === N - 2) return win();
+      hud();
+    }
+  }
+  function setPos(p, v) { if (p.h) p.c = v; else p.r = v; place(p.el, p.r, p.c); }
+
+  /* ---------- win ---------- */
+  function win() {
+    won = true; clearHint(); $('tip').textContent = '';
+    var par = LEVELS[L][1], st = starsFor(moves, par), tug = pieces[0];
+    if (!(save.stars[L] >= st)) save.stars[L] = st;
+    if (!(save.best[L] <= moves)) save.best[L] = moves;
+    persist(); hud();
+    tug.el.classList.add('sail'); tug.el.style.setProperty('--x', 8.5);
+    sfx.win(); buzz([20, 40, 30]);
+    setTimeout(function () {
+      var last = L === LEVELS.length - 1;
+      $('winTitle').textContent = last ? 'Harbor cleared!' : st === 3 ? 'Perfect run!' : 'Out to sea!';
+      $('winStars').innerHTML = starHTML(st);
+      $('winText').textContent = 'Solved in ' + moves + (moves === 1 ? ' move' : ' moves') + (moves <= par ? ' — the fewest possible.' : '. Fewest possible: ' + par + '.');
+      $('winNext').style.display = last ? 'none' : '';
+      $('ovWin').classList.add('show');
+    }, 800);
+  }
+
+  /* ---------- solver (powers the Hint button) ---------- */
+  function solve() {
+    var n = pieces.length, fix = [], hz = [], len = [], start = [], i, k;
+    for (i = 0; i < n; i++) { var p = pieces[i]; hz.push(p.h); len.push(p.len); fix.push(p.h ? p.r : p.c); start.push(p.h ? p.c : p.r); }
+    if (start[0] === N - 2) return null;
+    var base = new Uint8Array(N * N), g = new Uint8Array(N * N);
+    rocks.forEach(function (r) { base[r.r * N + r.c] = 1; });
+    function keyOf(s) { return String.fromCharCode.apply(null, s); }
+    var seen = new Set([keyOf(start)]), states = [start], from = [-1], mv = [null];
+    for (var q = 0; q < states.length; q++) {
+      var s = states[q];
+      if (s[0] === N - 2) { var j = q; while (from[j] !== 0) j = from[j]; return mv[j]; }
+      g.set(base);
+      for (i = 0; i < n; i++) for (k = 0; k < len[i]; k++) g[hz[i] ? fix[i] * N + s[i] + k : (s[i] + k) * N + fix[i]] = 1;
+      for (i = 0; i < n; i++) {
+        var v = s[i], nv, t, key;
+        for (nv = v - 1; nv >= 0; nv--) {
+          if (g[hz[i] ? fix[i] * N + nv : nv * N + fix[i]]) break;
+          t = s.slice(); t[i] = nv; key = keyOf(t);
+          if (!seen.has(key)) { seen.add(key); states.push(t); from.push(q); mv.push({ i: i, to: nv }); }
+        }
+        for (nv = v + 1; nv + len[i] <= N; nv++) {
+          var e = nv + len[i] - 1;
+          if (g[hz[i] ? fix[i] * N + e : e * N + fix[i]]) break;
+          t = s.slice(); t[i] = nv; key = keyOf(t);
+          if (!seen.has(key)) { seen.add(key); states.push(t); from.push(q); mv.push({ i: i, to: nv }); }
+        }
+      }
+    }
+    return null;
+  }
+  function hint() {
+    if (won || drag) return;
+    clearHint(); sfx.tap();
+    var m = solve(); if (!m) return;
+    var p = pieces[m.i];
+    ghost = document.createElement('div'); ghost.className = 'ghost';
+    size(ghost, p.h ? p.len : 1, p.h ? 1 : p.len);
+    place(ghost, p.h ? p.r : m.to, p.h ? m.to : p.c);
+    sea.appendChild(ghost);
+    p.el.classList.add('hint');
+    $('tip').textContent = m.i === 0 ? 'Slide the tug to the dotted spot.' : 'Slide the glowing boat to the dotted spot.';
+  }
+
+  /* ---------- menus ---------- */
+  function openLevels() {
+    var html = '';
+    TIERS.forEach(function (name, t) {
+      var got = 0, i;
+      for (i = t * 10; i < t * 10 + 10; i++) got += save.stars[i] || 0;
+      html += '<div class="tier"><span>' + name + '</span><span>★ ' + got + '/30</span></div><div class="grid">';
+      for (i = t * 10; i < t * 10 + 10 && i < LEVELS.length; i++) {
+        var st = save.stars[i] || 0;
+        html += '<button class="lv' + (st ? ' done' : '') + (i === L ? ' cur' : '') + '" data-i="' + i + '">' + (i + 1) + '<small>' + starHTML(st) + '</small></button>';
+      }
+      html += '</div>';
+    });
+    $('levelList').innerHTML = html;
+    $('sound').classList.toggle('on', !!save.sound);
+    $('ovWin').classList.remove('show');
+    $('ovLevels').classList.add('show');
+    var cur = $('levelList').querySelector('.cur'); if (cur && cur.scrollIntoView) cur.scrollIntoView({ block: 'center' });
+  }
+  function closeLevels() { $('ovLevels').classList.remove('show'); }
+  $('levelList').addEventListener('click', function (e) {
+    var b = e.target.closest ? e.target.closest('.lv') : null;
+    if (b) { sfx.tap(); closeLevels(); load(+b.getAttribute('data-i')); }
+  });
+  $('levels').onclick = function () { sfx.tap(); openLevels(); };
+  $('closeLevels').onclick = closeLevels;
+  $('ovLevels').addEventListener('click', function (e) { if (e.target === this && !won) closeLevels(); else if (e.target === this) { closeLevels(); load(L); } });
+  $('sound').onclick = function () { save.sound = !save.sound; persist(); this.classList.toggle('on', save.sound); sfx.tap(); };
+  $('undo').onclick = function () {
+    if (won || drag || !history.length) return;
+    clearHint(); var h = history.pop(); setPos(pieces[h[0]], h[1]); moves--; sfx.undo(); hud();
+  };
+  $('restart').onclick = function () { sfx.tap(); $('ovWin').classList.remove('show'); load(L); };
+  $('hint').onclick = hint;
+  $('prev').onclick = function () { sfx.tap(); load(L - 1); };
+  $('next').onclick = function () { sfx.tap(); load(L + 1); };
+  $('winNext').onclick = function () { sfx.tap(); $('ovWin').classList.remove('show'); load(L + 1); };
+  $('winReplay').onclick = function () { sfx.tap(); $('ovWin').classList.remove('show'); load(L); };
+  $('winLevels').onclick = function () { sfx.tap(); openLevels(); };
+  document.addEventListener('gesturestart', function (e) { e.preventDefault(); });
+  document.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+
+  load(save.last || 0);
+})();
+</script>
+</body>
+</html>
